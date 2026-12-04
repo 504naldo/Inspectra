@@ -1941,6 +1941,14 @@ export async function updateServiceScheduleCompletion(
     .where(eq(serviceSchedules.id, id));
 }
 
+function serviceScheduleDueBy(companyId: number, cutoff: Date) {
+  return and(
+    eq(serviceSchedules.companyId, companyId),
+    eq(serviceSchedules.active, true),
+    or(isNull(serviceSchedules.nextDueAt), lte(serviceSchedules.nextDueAt, cutoff))
+  );
+}
+
 export async function getServiceSchedulesDueSoon(
   companyId: number,
   daysAhead: number = 90
@@ -1949,16 +1957,22 @@ export async function getServiceSchedulesDueSoon(
   if (!db) throw new Error("Database not available");
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() + daysAhead);
-  return db.select().from(serviceSchedules).where(
-    and(
-      eq(serviceSchedules.companyId, companyId),
-      eq(serviceSchedules.active, true),
-      or(
-        isNull(serviceSchedules.nextDueAt),
-        lte(serviceSchedules.nextDueAt, cutoff)
-      )
-    )
-  ).orderBy(asc(serviceSchedules.nextDueAt));
+  return db.select().from(serviceSchedules)
+    .where(serviceScheduleDueBy(companyId, cutoff))
+    .orderBy(asc(serviceSchedules.nextDueAt));
+}
+
+/** Call within the scheduler transaction before reading the tracking row. */
+export async function lockDueServiceScheduleForScheduler(
+  tx: NonNullable<Awaited<ReturnType<typeof getDb>>>,
+  companyId: number,
+  scheduleId: number,
+  cutoff: Date
+): Promise<ServiceSchedule | undefined> {
+  const [schedule] = await tx.select().from(serviceSchedules)
+    .where(and(eq(serviceSchedules.id, scheduleId), serviceScheduleDueBy(companyId, cutoff)))
+    .limit(1).for("update");
+  return schedule;
 }
 
 // ============================================
