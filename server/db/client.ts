@@ -9,8 +9,8 @@ import { drizzle } from "drizzle-orm/mysql2";
 import * as schema from "../../drizzle/schema";
 import { AsyncLocalStorage } from "node:async_hooks";
 
-/** The connected Drizzle database type. */
-export type Db = ReturnType<typeof drizzle>;
+/** Query interface shared by the pooled client and an in-flight transaction. */
+export type Db = Omit<ReturnType<typeof drizzle>, "$client">;
 
 let _db: Db | null = null;
 const transactionContext = new AsyncLocalStorage<Db>();

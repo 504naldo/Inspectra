@@ -67,7 +67,7 @@ import { ENV } from './_core/env';
 // `import { … } from "../db"` / `import * as db from "../db"` call site is
 // unchanged. getDb and getJobById are ALSO imported locally because functions
 // still defined in this file call them at runtime.
-import { getDb, runWithDb } from "./db/client";
+import { getDb, runWithDb, type Db } from "./db/client";
 import { getJobById } from "./db/jobs";
 export { getDb };
 export * from "./db/jobs";
@@ -1602,7 +1602,7 @@ export async function getDeviceSummariesByJob(jobId: number) {
  */
 export async function assertJobNotFinalized(
   jobId: number,
-  db?: ReturnType<typeof drizzle>
+  db?: Db
 ): Promise<void> {
   const resolvedDb = db ?? ( await getDb());
   if (!resolvedDb) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable", });
@@ -1964,7 +1964,7 @@ export async function getServiceSchedulesDueSoon(
 
 /** Call within the scheduler transaction before reading the tracking row. */
 export async function lockDueServiceScheduleForScheduler(
-  tx: NonNullable<Awaited<ReturnType<typeof getDb>>>,
+  tx: Db,
   companyId: number,
   scheduleId: number,
   cutoff: Date
