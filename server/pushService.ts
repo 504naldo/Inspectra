@@ -1,3 +1,4 @@
+import { trackRuntimeWork } from "./_core/runtimeLifecycle";
 import { importPKCS8, SignJWT } from "jose";
 import { ENV } from "./_core/env";
 import * as db from "./db";
@@ -59,6 +60,7 @@ export async function sendPushToUser(
   body: string,
   data?: Record<string, string>,
 ): Promise<void> {
+  return trackRuntimeWork(async () => {
   if (!ENV.firebaseProjectId || !ENV.firebaseServiceAccountJson) return;
 
   const user = await db.getUserById(userId);
@@ -97,4 +99,5 @@ export async function sendPushToUser(
     }
     console.error(`[push] FCM send failed for user ${userId}:`, err);
   }
+  });
 }

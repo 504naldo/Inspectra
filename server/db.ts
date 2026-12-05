@@ -1,3 +1,5 @@
+import { trackRuntimeWork, ownedPromiseAll } from "./_core/runtimeLifecycle";
+import { exactInvoiceCents, exactInvoiceMoney, verifiedInvoiceTax, QUOTE_ITEM_INVOICE_EVENT, requireConfirmedTaxReceipt, type TaxLine } from "./confirmedInvoiceTax";
 import { eq, and, desc, asc, sql, inArray, like, or, isNull, isNotNull, lt, lte, ne, gt, } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
@@ -66,7 +68,7 @@ import { ENV } from './_core/env';
 // `import { … } from "../db"` / `import * as db from "../db"` call site is
 // unchanged. getDb and getJobById are ALSO imported locally because functions
 // still defined in this file call them at runtime.
-import { getDb, runWithDb } from "./db/client";
+import { getDb, runWithDb, type Db } from "./db/client";
 import { getJobById } from "./db/jobs";
 export { getDb };
 export * from "./db/jobs";
@@ -1243,7 +1245,7 @@ export async function createBulkAttachments(dataList: InsertAttachment[]) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   if (dataList.length === 0) return [];
-  const resolvedList = await Promise.all(dataList.map(resolveAttachmentCompanyId));
+  const resolvedList = await ownedPromiseAll(dataList.map(resolveAttachmentCompanyId));
   const result = await db.insert(attachments).values(resolvedList);
   return resolvedList.map((data, index) => ({ id: Number(result[0].insertId) + index, ...data, }));
 }
@@ -1601,7 +1603,7 @@ export async function getDeviceSummariesByJob(jobId: number) {
  */
 export async function assertJobNotFinalized(
   jobId: number,
-  db?: ReturnType<typeof drizzle>
+  db?: Db
 ): Promise<void> {
   const resolvedDb = db ?? ( await getDb());
   if (!resolvedDb) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable", });
@@ -1940,6 +1942,14 @@ export async function updateServiceScheduleCompletion(
     .where(eq(serviceSchedules.id, id));
 }
 
+function serviceScheduleDueBy(companyId: number, cutoff: Date) {
+  return and(
+    eq(serviceSchedules.companyId, companyId),
+    eq(serviceSchedules.active, true),
+    or(isNull(serviceSchedules.nextDueAt), lte(serviceSchedules.nextDueAt, cutoff))
+  );
+}
+
 export async function getServiceSchedulesDueSoon(
   companyId: number,
   daysAhead: number = 90
@@ -1948,16 +1958,22 @@ export async function getServiceSchedulesDueSoon(
   if (!db) throw new Error("Database not available");
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() + daysAhead);
-  return db.select().from(serviceSchedules).where(
-    and(
-      eq(serviceSchedules.companyId, companyId),
-      eq(serviceSchedules.active, true),
-      or(
-        isNull(serviceSchedules.nextDueAt),
-        lte(serviceSchedules.nextDueAt, cutoff)
-      )
-    )
-  ).orderBy(asc(serviceSchedules.nextDueAt));
+  return db.select().from(serviceSchedules)
+    .where(serviceScheduleDueBy(companyId, cutoff))
+    .orderBy(asc(serviceSchedules.nextDueAt));
+}
+
+/** Call within the scheduler transaction before reading the tracking row. */
+export async function lockDueServiceScheduleForScheduler(
+  tx: Db,
+  companyId: number,
+  scheduleId: number,
+  cutoff: Date
+): Promise<ServiceSchedule | undefined> {
+  const [schedule] = await tx.select().from(serviceSchedules)
+    .where(and(eq(serviceSchedules.id, scheduleId), serviceScheduleDueBy(companyId, cutoff)))
+    .limit(1).for("update");
+  return schedule;
 }
 
 // ============================================
@@ -2201,7 +2217,7 @@ export async function deleteJobCascade(jobId: number): Promise<void> {
 
   // Financial/billing records must never silently disappear with a job delete.
   // Block the delete and let the caller decide (e.g. cancel/void those records first).
-  const [existingQuotes, existingInvoices, existingApprovedWork] = await Promise.all([
+  const [existingQuotes, existingInvoices, existingApprovedWork] = await ownedPromiseAll([
     db.select({ id: quotes.id }).from(quotes).where(eq(quotes.jobId, jobId)).limit(1),
     db.select({ id: invoices.id }).from(invoices).where(eq(invoices.jobId, jobId)).limit(1),
     db.select({ id: approvedWork.id }).from(approvedWork).where(eq(approvedWork.jobId, jobId)).limit(1),
@@ -2433,12 +2449,31 @@ export async function deleteInvoiceLineItem(id: number,
           : eq(invoiceLineItems.invoiceId, invoiceId)));
 }
 
+export async function getVerifiedInvoiceTax(invoice: Invoice, lines?: TaxLine[]) {
+  const database = await getDb();
+  if (!database) throw new Error("Database not available");
+  const receipts = await database.select({ metadata: activityEvents.metadata, relatedEntityId: activityEvents.relatedEntityId })
+    .from(activityEvents).where(and(eq(activityEvents.companyId, invoice.companyId),
+      eq(activityEvents.entityType, "invoice"), eq(activityEvents.entityId, invoice.id),
+      eq(activityEvents.eventType, QUOTE_ITEM_INVOICE_EVENT))).limit(3);
+  requireConfirmedTaxReceipt(invoice, receipts);
+  return verifiedInvoiceTax(invoice, lines);
+}
+
 export async function recalculateInvoiceTotals(invoiceId: number): Promise<void> {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   const items = await getLineItemsByInvoice(invoiceId);
   const inv = await getInvoiceById(invoiceId);
   if (!inv) return;
+  const fixedTax = await getVerifiedInvoiceTax(inv, items);
+  if (fixedTax) {
+    const paid = exactInvoiceCents(inv.amountPaid);
+    if (paid == null) throw new Error("Confirmed invoice has an invalid saved payment balance");
+    const due = exactInvoiceCents(fixedTax.gross)! - paid;
+    await db.update(invoices).set({ balanceDue: exactInvoiceMoney(due > BigInt(0) ? due : BigInt(0)) }).where(eq(invoices.id, invoiceId));
+    return;
+  }
   const subtotal = items.reduce((sum, item) => sum + parseFloat(String(item.total ?? "0")), 0);
   const taxRate = parseFloat(String(inv.taxRate ?? "0"));
   const taxableSubtotal = items
@@ -2852,9 +2887,11 @@ export async function dismissNotification(id: number, companyId: number, userId?
 }
 
 export async function createNotification(data: InsertNotification): Promise<void> {
+  return trackRuntimeWork(async () => {
   const db = await getDb();
   if (!db) return;
   await db.insert(notifications).values(data);
+  });
 }
 
 export async function hasUndismissedNotification(companyId: number, dedupeKey: string): Promise<boolean> {
@@ -2926,9 +2963,11 @@ export async function updateServiceAgreement(
   id: number,
   data: Partial<InsertServiceAgreement>
 ): Promise<void> {
+  return trackRuntimeWork(async () => {
   const db = await getDb();
   if (!db) return;
   await db.update(serviceAgreements).set(data).where(eq(serviceAgreements.id, id));
+  });
 }
 
 export async function getAgreementSitesByAgreement(agreementId: number): Promise<AgreementSite[]> {

@@ -10,6 +10,7 @@ const server = spawn(process.execPath, ["dist/index.js"], {
     PORT: port,
     APP_URL: `http://127.0.0.1:${port}`,
     JWT_SECRET: "disposable-built-server-smoke-secret-32-characters",
+    INSPECTRA_AUTO_SCHEDULER_ENABLED: "false",
   },
   stdio: ["ignore", "pipe", "pipe"],
 });
@@ -38,11 +39,14 @@ try {
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   if (!ready) throw new Error(`Built server did not become ready: ${output}`);
+  const readiness = await fetch(`http://127.0.0.1:${port}/ready`);
+  if (readiness.status !== 503 || (await readiness.json()).status !== "not_ready")
+    throw new Error("Database-free smoke must not advertise business readiness");
   const page = await fetch(`http://127.0.0.1:${port}/`);
   if (!page.ok || !(await page.text()).includes('<div id="root">'))
     throw new Error("Built UI was not served");
   console.log(
-    "PASS: built production server starts and serves health JSON and the UI without database/integration credentials"
+    "PASS: built server serves liveness and UI without integrations, keeps scheduler paused, and does not advertise database readiness"
   );
 } finally {
   if (server.exitCode == null) {

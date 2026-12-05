@@ -1,0 +1,36 @@
+# Default-deny context; only the inputs used by Dockerfile enter the build.
+**
+!Dockerfile
+!.dockerignore
+!package.json
+!pnpm-lock.yaml
+!.npmrc
+!patches/
+!patches/**
+!tsconfig.json
+!vite.config.ts
+!client/
+!client/**
+!server/
+!server/**
+!shared/
+!shared/**
+!drizzle/
+!drizzle/**
+!assets/
+!assets/**
+
+# The only application import from this directory is the checklist source.
+# Customer source documents and import workbooks are not runtime assets.
+client/src/data/**
+!client/src/data/sprinklerChecklistQuestions.ts
+**/.env
+**/.env.*
+**/node_modules
+**/*.test.*
+**/__tests__
+**/*.pdf
+**/*.xlsx
+**/*.xlsm
+**/*.docx
+**/*.download

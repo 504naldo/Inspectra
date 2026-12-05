@@ -1,3 +1,4 @@
+import { ownedPromiseAll } from "../_core/runtimeLifecycle";
 /**
  * Property & Equipment Knowledge System routers.
  *
@@ -776,7 +777,7 @@ export const knowledgeFactRouter = router({
     const pages = await db.listKnowledgePagesByCompany(companyId);
     const pageById = new Map(pages.map((p) => [p.id, p]));
 
-    const [pendingFacts, verifiedFacts] = await Promise.all([
+    const [pendingFacts, verifiedFacts] = await ownedPromiseAll([
       db.listKnowledgeFactsByCompany(companyId, { statuses: ["draft", "reviewed"] }),
       db.listKnowledgeFactsByCompany(companyId, { statuses: ["verified"] }),
     ]);

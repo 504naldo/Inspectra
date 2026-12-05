@@ -1,3 +1,4 @@
+import { trackRuntimeWork, ownedPromiseAll } from "../_core/runtimeLifecycle";
 /**
  * serviceScheduleRouter.ts
  *
@@ -163,9 +164,9 @@ export const serviceScheduleRouter = router({
       const siteIds = Array.from(new Set(schedules.map((s) => s.siteId)));
       const orgIds  = Array.from(new Set(schedules.map((s) => s.customerOrgId).filter((id): id is number => !!id)));
 
-      const [sites, orgs] = await Promise.all([
-        Promise.all(siteIds.map((id) => db.getSiteById(id))),
-        Promise.all(orgIds.map((id) => db.getCustomerOrgById(id))),
+      const [sites, orgs] = await ownedPromiseAll([
+        ownedPromiseAll(siteIds.map((id) => db.getSiteById(id))),
+        ownedPromiseAll(orgIds.map((id) => db.getCustomerOrgById(id))),
       ]);
       const siteMap = Object.fromEntries(sites.filter(Boolean).map((s) => [s!.id, s!]));
       const orgMap  = Object.fromEntries(orgs.filter(Boolean).map((o) => [o!.id, o!]));
@@ -272,7 +273,7 @@ export const serviceScheduleRouter = router({
 
       // Notify customer org contact when inspection is scheduled (best-effort)
       if (scheduledDate && sched.customerOrgId) {
-        void (async () => {
+        void trackRuntimeWork(async () => {
           try {
             const customerOrg = await db.getCustomerOrgById(sched.customerOrgId!);
             if (customerOrg?.contactEmail && customerOrg.notifyJobScheduled !== 0) {
@@ -288,7 +289,7 @@ export const serviceScheduleRouter = router({
           } catch (err) {
             console.warn("[email] Failed to send scheduleNow notification:", err);
           }
-        })();
+        });
       }
 
       return { jobId: job.id, jobNumber };
@@ -328,16 +329,16 @@ export const serviceScheduleRouter = router({
 
       // Enrich each row with site + customer names
       const siteIds = Array.from(new Set(filtered.map((r) => r.siteId)));
-      const sites = await Promise.all(siteIds.map((id) => db.getSiteById(id)));
+      const sites = await ownedPromiseAll(siteIds.map((id) => db.getSiteById(id)));
       const siteMap = Object.fromEntries(sites.filter(Boolean).map((s) => [s!.id, s!]));
 
       const orgIds = Array.from(new Set(filtered.map((r) => r.customerOrgId)));
-      const orgs = await Promise.all(orgIds.map((id) => db.getCustomerOrgById(id)));
+      const orgs = await ownedPromiseAll(orgIds.map((id) => db.getCustomerOrgById(id)));
       const orgMap = Object.fromEntries(orgs.filter(Boolean).map((o) => [o!.id, o!]));
 
       // Enrich with linked job data
       const jobIds = filtered.map((r) => r.linkedJobId).filter((id): id is number => id !== null);
-      const jobs = await Promise.all(jobIds.map((id) => db.getJobById(id)));
+      const jobs = await ownedPromiseAll(jobIds.map((id) => db.getJobById(id)));
       const jobMap = Object.fromEntries(jobs.filter(Boolean).map((j) => [j!.id, j!]));
 
       return filtered.map((row) => ({

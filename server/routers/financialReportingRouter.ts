@@ -1,3 +1,4 @@
+import { ownedPromiseAll } from "../_core/runtimeLifecycle";
 import { router, adminOrOfficeProcedure } from "../_core/trpc.js";
 import * as db from "../db.js";
 
@@ -13,7 +14,7 @@ export const financialReportingRouter = router({
   // ── AR Aging ────────────────────────────────────────────────────────────────
   arAging: adminOrOfficeProcedure.query(async ({ ctx }) => {
     const companyId = ctx.user.companyId!;
-    const [allInvoices, customerOrgs] = await Promise.all([
+    const [allInvoices, customerOrgs] = await ownedPromiseAll([
       db.getInvoicesByCompany(companyId),
       db.getCustomerOrgsByCompany(companyId),
     ]);
@@ -166,7 +167,7 @@ export const financialReportingRouter = router({
   // ── Customer Concentration (top 10 by revenue) ───────────────────────────────
   customerConcentration: adminOrOfficeProcedure.query(async ({ ctx }) => {
     const companyId = ctx.user.companyId!;
-    const [allInvoices, customerOrgs] = await Promise.all([
+    const [allInvoices, customerOrgs] = await ownedPromiseAll([
       db.getInvoicesByCompany(companyId),
       db.getCustomerOrgsByCompany(companyId),
     ]);
@@ -200,7 +201,7 @@ export const financialReportingRouter = router({
   // ── Job Pipeline Forecast (next 12 months) ───────────────────────────────────
   jobPipelineForecast: adminOrOfficeProcedure.query(async ({ ctx }) => {
     const companyId = ctx.user.companyId!;
-    const [allJobs, allQuotes] = await Promise.all([
+    const [allJobs, allQuotes] = await ownedPromiseAll([
       db.getJobsByCompany(companyId),
       db.getQuotesByCompany(companyId),
     ]);

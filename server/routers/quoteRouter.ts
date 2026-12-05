@@ -1,3 +1,4 @@
+import { ownedPromiseAll } from "../_core/runtimeLifecycle";
 /**
  * quoteRouter.ts
  *
@@ -85,7 +86,7 @@ export const quoteRouter = router({
         : [];
 
       if (!items.length && input.deficiencyIds?.length) {
-        const defs = await Promise.all(
+        const defs = await ownedPromiseAll(
           input.deficiencyIds.map((id) => db.getDeficiencyById(id))
         );
         items = defs
@@ -121,7 +122,7 @@ export const quoteRouter = router({
     .input(z.object({ id: z.number().int().positive() }))
     .query(async ({ input, ctx }) => {
       const quote = await getQuoteForCompany(input.id, ctx.user.companyId!);
-      const [job, site, customer] = await Promise.all([
+      const [job, site, customer] = await ownedPromiseAll([
         db.getJobById(quote.jobId),
         db.getSiteById(quote.siteId),
         db.getCustomerOrgById(quote.customerOrgId),
@@ -185,7 +186,7 @@ export const quoteRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "Quote is already accepted or declined." });
       }
 
-      const [job, site, customer, company] = await Promise.all([
+      const [job, site, customer, company] = await ownedPromiseAll([
         db.getJobById(quote.jobId),
         db.getSiteById(quote.siteId),
         db.getCustomerOrgById(quote.customerOrgId),
@@ -199,7 +200,7 @@ export const quoteRouter = router({
       // Gather deficiency summaries for the PDF
       const lineItems = quote.lineItems as QuoteLineItem[];
       const defIds = lineItems.map((i) => i.deficiencyId).filter((id): id is number => id !== null);
-      const defDetails = await Promise.all(defIds.map((id) => db.getDeficiencyById(id)));
+      const defDetails = await ownedPromiseAll(defIds.map((id) => db.getDeficiencyById(id)));
 
       // Generate PDF
       const pdfBuffer = await generateQuotePDF(buildCustomerSafeQuoteData({
@@ -586,18 +587,18 @@ export const quoteRouter = router({
             total: String(quote.total),
           });
           // Link each deficiency to the work order
-          await Promise.all(
+          await ownedPromiseAll(
             defIds.map((id) => db.updateDeficiency(id, { status: "quoted", workOrderId: wo.id }))
           );
         } else {
-          await Promise.all(
+          await ownedPromiseAll(
             defIds.map((id) => db.updateDeficiency(id, { status: "quoted" }))
           );
         }
       } catch (woErr) {
         console.warn("[WorkOrder] Failed to link WO on quote accept:", woErr);
         // Still mark deficiencies quoted even if WO link fails
-        await Promise.all(
+        await ownedPromiseAll(
           defIds.map((id) => db.updateDeficiency(id, { status: "quoted" }))
         );
       }

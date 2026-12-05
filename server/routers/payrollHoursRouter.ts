@@ -1,3 +1,4 @@
+import { ownedPromiseAll } from "../_core/runtimeLifecycle";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure, officeProcedure, technicianProcedure } from "../_core/trpc";
@@ -222,7 +223,7 @@ export const payrollHoursRouter = router({
     .mutation(async ({ input, ctx }) => {
       if (!ctx.user.companyId) throw new TRPCError({ code: "FORBIDDEN" });
       // Verify all entries belong to this company and are submitted, and not owned by the approver
-      const entries = await Promise.all(input.ids.map((id) => requirePayrollEntry(id, ctx.user.companyId!)));
+      const entries = await ownedPromiseAll(input.ids.map((id) => requirePayrollEntry(id, ctx.user.companyId!)));
       const notSubmitted = entries.filter((e) => e.status !== "submitted");
       if (notSubmitted.length > 0) {
         throw new TRPCError({ code: "BAD_REQUEST", message: `${notSubmitted.length} entries are not in submitted status.` });
@@ -250,7 +251,7 @@ export const payrollHoursRouter = router({
     .input(z.object({ ids: z.array(z.number().int().positive()).min(1) }))
     .mutation(async ({ input, ctx }) => {
       if (!ctx.user.companyId) throw new TRPCError({ code: "FORBIDDEN" });
-      await Promise.all(input.ids.map((id) => requirePayrollEntry(id, ctx.user.companyId!)));
+      await ownedPromiseAll(input.ids.map((id) => requirePayrollEntry(id, ctx.user.companyId!)));
       await db.bulkUpdatePayrollEntries(input.ids, {
         status: "exported",
         exportedAt: new Date(),
@@ -321,7 +322,7 @@ export const payrollHoursRouter = router({
     }))
     .mutation(async ({ input, ctx }) => {
       if (!ctx.user.companyId) throw new TRPCError({ code: "FORBIDDEN" });
-      const entries = await Promise.all(input.ids.map((id) => requirePayrollEntry(id, ctx.user.companyId!)));
+      const entries = await ownedPromiseAll(input.ids.map((id) => requirePayrollEntry(id, ctx.user.companyId!)));
       const notSubmitted = entries.filter((e) => e.status !== "submitted");
       if (notSubmitted.length > 0) {
         throw new TRPCError({ code: "BAD_REQUEST", message: `${notSubmitted.length} entries are not in submitted status.` });

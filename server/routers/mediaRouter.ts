@@ -1,3 +1,4 @@
+import { ownedPromiseAll } from "../_core/runtimeLifecycle";
 import { withAudit } from "../db";
 import { z } from "zod";
 import { router, technicianProcedure, adminOrOfficeProcedure, } from "../_core/trpc";
@@ -191,7 +192,7 @@ export const mediaRouter = router({
       if (!drizzle) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       // Only reorder attachments that actually belong to this deficiency, so a
       // client can't use this endpoint to overwrite sortOrder on arbitrary attachments.
-      await Promise.all(
+      await ownedPromiseAll(
         input.orderedIds.map((id, idx) =>
           drizzle.update(attachments).set({ sortOrder: idx }).where(
             and(
