@@ -1,9 +1,9 @@
 # Production schema repair and controlled release
 
 **Status: BLOCKED pending the production gates below.** The isolated P0 rehearsal
-is complete. A fresh frozen production baseline and a fixed-target production
-executor have not been prepared and approved. This document contains no
-operational apply commands and does not authorize a live change.
+is complete. Production execution remains blocked until a fresh frozen baseline
+and a separately reviewed fixed-target executor/manifest are approved. This
+document contains no operational apply commands and does not authorize a live change.
 
 ## Scope and evidence
 
@@ -31,6 +31,9 @@ column count is 1,361; the historical 1,363 expectation is superseded evidence.
 An unfrozen readback matching the old shape/counts is not a frozen data digest.
 
 ## Process controls and readiness
+
+See [CONTAINER_RELEASE.md](CONTAINER_RELEASE.md) for the exact container,
+required service settings, artifact identity, and maintenance platform acceptance.
 
 The new candidate provides startup controls; verify them in the exact release
 artifact. Boolean flags accept only unset or lowercase `true`/`false`; maintenance
@@ -84,7 +87,7 @@ until that evidence exists. This code/documentation change alters no live settin
 
 | Gate | Required evidence; absent or changed evidence means stop |
 | --- | --- |
-| Release artifact | Exact new commit, immutable artifact/image digest, runtime version, dependency lockfile, required CI results, and maintenance/drain acceptance. P0 used Node 24.22.3; repository Nixpacks selects Node 22. Neither proves the next deployed runtime. |
+| Release artifact | Exact new commit, immutable artifact/image digest, runtime version, dependency lockfile, required CI results, and maintenance/drain acceptance. P0 used Node 24.22.3; the candidate Dockerfile pins Node 22.23.5. Verify the final image identity and observed runtime. |
 | Platform teardown | Effective host grace greater than the configured app drain deadline, explicitly reviewed overlap, and tested container SIGTERM forwarding and bounded shutdown. Application tests alone do not satisfy this gate. |
 | Target and scope | Fresh private service/environment/server UUID/schema/version/principal readback, bound to the production manifest; no unrelated staged changes or automatic deploy path that can reintroduce an incompatible writer. |
 | Writer freeze | All writers and replicas inventoried, incompatible images/workers stopped or fenced, in-flight operations drained, unexpected sessions/transactions absent, and reconnects unable to resume writes. Cover clients without a default database too. |

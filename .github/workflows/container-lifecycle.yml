@@ -1,0 +1,56 @@
+name: Container lifecycle
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  container-lifecycle:
+    name: Container lifecycle (Node 22.23.5)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22.23.5
+
+      # Build locally on the disposable runner. No registry push, deployment,
+      # Railway token, database service, or external integration credentials.
+      - name: Build the exact application image
+        env:
+          DOCKER_BUILDKIT: '1'
+        run: |
+          SOURCE_REVISION=$(git rev-parse HEAD)
+          docker build --pull --platform linux/amd64 \
+            --build-arg "RAILWAY_GIT_COMMIT_SHA=$SOURCE_REVISION" \
+            --build-arg VITE_GOOGLE_CLIENT_ID=container-smoke-client-id.invalid \
+            --build-arg VITE_GOOGLE_MAPS_API_KEY=container-smoke-maps-public-key \
+            --build-arg VITE_INSPECTRA_WEBSITE_URL=https://website.container-smoke.invalid \
+            --build-arg VITE_ANALYTICS_ENDPOINT=https://analytics.container-smoke.invalid \
+            --build-arg VITE_ANALYTICS_WEBSITE_ID=container-smoke-analytics-site \
+            --tag inspectra-container-test:ci .
+
+      - name: Exercise the real container entrypoint and shutdown
+        run: |
+          SOURCE_REVISION=$(git rev-parse HEAD)
+          node scripts/smokeContainerLifecycle.mjs inspectra-container-test:ci \
+            container-lifecycle-report.json "$SOURCE_REVISION"
+
+      - name: Preserve container evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: container-lifecycle-${{ github.run_id }}-${{ github.run_attempt }}
+          path: container-lifecycle-report.json
+          if-no-files-found: warn
+          retention-days: 14

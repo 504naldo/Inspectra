@@ -7,7 +7,7 @@ backfills. Never expose database credentials in logs, PRs, or docs.
 
 ## Background (how this app deploys)
 
-- Push to `main` → Railway auto-builds (Nixpacks, **Node 22** (proposed in audit-remediation branch; live runtime unverified)) and deploys.
+- The candidate uses the root Dockerfile with **Node 22.23.5 pinned by image digest**. Legacy Nixpacks/config-as-code files are removed. Review the effective source trigger, explicit service settings, and deployment authorization before any merge or promotion; see [CONTAINER_RELEASE.md](CONTAINER_RELEASE.md). Repository preparation does not change the running image.
 - **Two migration histories (intentional — see `CLAUDE.md`):**
   - `drizzle/*.sql` + journal: generated from `drizzle/schema.ts`; CI runs
     `npx drizzle-kit migrate` against a fresh `mysql:8`.
