@@ -1,3 +1,4 @@
+import { ownedPromiseAll } from "../_core/runtimeLifecycle";
 import { sendEmailOnce, EmailProviderRejected } from "../emailOutbox";
 import { toCustomerSafeInvoice } from "../customerDto";
 import { invoices, invoicePayments } from "../../drizzle/schema";
@@ -92,7 +93,7 @@ export const invoiceRouter = router({
     const orgId = ctx.user.customerOrgId;
     if (!orgId) return [];
     const rows = await db.getInvoicesByCustomerOrg(orgId);
-    const lineItemsByInvoice = await Promise.all(rows.map(inv => db.getLineItemsByInvoice(inv.id)));
+    const lineItemsByInvoice = await ownedPromiseAll(rows.map(inv => db.getLineItemsByInvoice(inv.id)));
     return rows.map((inv, i) => ({ ...toCustomerSafeInvoice(inv), lineItems: lineItemsByInvoice[i].map(
         ({ sageGlCode, sageDepartment, ...item }) => item
       ), }));
@@ -123,7 +124,7 @@ export const invoiceRouter = router({
       await assertInvoiceLinks(inv, inv.companyId);
       const lineItems = await db.getLineItemsByInvoice(inv.id);
       await db.getVerifiedInvoiceTax(inv, lineItems);
-      const [customerOrg, site] = await Promise.all([
+      const [customerOrg, site] = await ownedPromiseAll([
         inv.customerOrgId ? db.getCustomerOrgById(inv.customerOrgId) : null,
         inv.siteId ? db.getSiteById(inv.siteId) : null,
       ]);
@@ -642,7 +643,7 @@ export const invoiceRouter = router({
     .mutation(async ({ ctx, input }) => {
       const inv = await getInvoiceForCompany(input.id, ctx.user.companyId!);
 
-      const [lineItems, site, customer, company] = await Promise.all([
+      const [lineItems, site, customer, company] = await ownedPromiseAll([
         db.getLineItemsByInvoice(input.id),
         inv.siteId ? db.getSiteById(inv.siteId) : Promise.resolve(undefined),
         inv.customerOrgId ? db.getCustomerOrgById(inv.customerOrgId) : Promise.resolve(undefined),
@@ -708,7 +709,7 @@ export const invoiceRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "Cannot send a voided or paid invoice.", });
       }
 
-      const [lineItems, site, customer, company] = await Promise.all([
+      const [lineItems, site, customer, company] = await ownedPromiseAll([
         db.getLineItemsByInvoice(input.id),
         inv.siteId ? db.getSiteById(inv.siteId) : Promise.resolve(undefined),
         inv.customerOrgId ? db.getCustomerOrgById(inv.customerOrgId) : Promise.resolve(undefined),

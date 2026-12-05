@@ -1,3 +1,4 @@
+import { ownedPromiseAll } from "../_core/runtimeLifecycle";
 import { z } from "zod";
 import { router, officeProcedure } from "../_core/trpc";
 import { getDb } from "../db";
@@ -42,7 +43,7 @@ export const globalSearchRouter = router({
         reportResults,
         deficiencyResults,
         contactResults,
-      ] = await Promise.all([
+      ] = await ownedPromiseAll([
         db
           .select({
             id: customerOrgs.id,

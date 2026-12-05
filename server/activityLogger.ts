@@ -1,3 +1,4 @@
+import { trackRuntimeWork } from "./_core/runtimeLifecycle";
 import { getDb } from "./db.js";
 import { activityEvents } from "../drizzle/schema.js";
 
@@ -30,6 +31,7 @@ export type LogActivityInput = {
  * companyId and actor info always come from ctx.user; never trust client input.
  */
 export async function logActivity(input: LogActivityInput): Promise<void> {
+  return trackRuntimeWork(async () => {
   const companyId = input.ctx.user.companyId;
   if (!companyId) return;
   try {
@@ -54,4 +56,5 @@ export async function logActivity(input: LogActivityInput): Promise<void> {
   } catch (err) {
     console.warn("[ActivityLogger] Failed to log activity:", err);
   }
+  });
 }

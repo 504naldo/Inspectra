@@ -1,3 +1,4 @@
+import { ownedPromiseAll } from "../_core/runtimeLifecycle";
 import { toPublicUser } from "../publicUser";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
@@ -117,11 +118,11 @@ export const approvedWorkRouter = router({
       const woIds     = Array.from(new Set(records.map(r => r.workOrderId).filter(Boolean) as number[]));
       const userIds   = Array.from(new Set(records.flatMap(r => (r.assignedTechnicianIds as number[] | null) ?? [])));
 
-      const [sites, orgs, wos, users] = await Promise.all([
-        siteIds.length   ? Promise.all(siteIds.map(id => db.getSiteById(id)))   : Promise.resolve([]),
-        orgIds.length    ? Promise.all(orgIds.map(id => db.getCustomerOrgById(id))) : Promise.resolve([]),
-        woIds.length     ? Promise.all(woIds.map(id => db.getWorkOrderById(id))) : Promise.resolve([]),
-        userIds.length   ? Promise.all(userIds.map(id => db.getUserById(id)))   : Promise.resolve([]),
+      const [sites, orgs, wos, users] = await ownedPromiseAll([
+        siteIds.length   ? ownedPromiseAll(siteIds.map(id => db.getSiteById(id)))   : Promise.resolve([]),
+        orgIds.length    ? ownedPromiseAll(orgIds.map(id => db.getCustomerOrgById(id))) : Promise.resolve([]),
+        woIds.length     ? ownedPromiseAll(woIds.map(id => db.getWorkOrderById(id))) : Promise.resolve([]),
+        userIds.length   ? ownedPromiseAll(userIds.map(id => db.getUserById(id)))   : Promise.resolve([]),
       ]);
 
       const siteMap = new Map(sites.filter(Boolean).map(s => [s!.id, s!]));
@@ -154,7 +155,7 @@ export const approvedWorkRouter = router({
         throw new TRPCError({ code: "FORBIDDEN" });
       }
 
-      const [site, org, wo, job, deficiency, linkedInvoice] = await Promise.all([
+      const [site, org, wo, job, deficiency, linkedInvoice] = await ownedPromiseAll([
         record.siteId       ? db.getSiteById(record.siteId)            : Promise.resolve(null),
         record.customerOrgId ? db.getCustomerOrgById(record.customerOrgId) : Promise.resolve(null),
         record.workOrderId  ? db.getWorkOrderById(record.workOrderId)  : Promise.resolve(null),
@@ -165,7 +166,7 @@ export const approvedWorkRouter = router({
 
       const techIds = (record.assignedTechnicianIds as number[] | null) ?? [];
       const techs = techIds.length
-        ? (await Promise.all(techIds.map(id => db.getUserById(id)))).filter((u): u is NonNullable<typeof u> => !!u)
+        ? (await ownedPromiseAll(techIds.map(id => db.getUserById(id)))).filter((u): u is NonNullable<typeof u> => !!u)
             .map(toPublicUser)
         : [];
 
@@ -588,7 +589,7 @@ export const approvedWorkRouter = router({
         requireApprovalEvidence(authority[0].metadata, prepared);
         await assertInvoiceLinks(record, companyId);
 
-        const [customerOrg, settings] = await Promise.all([
+        const [customerOrg, settings] = await ownedPromiseAll([
           record.customerOrgId ? db.getCustomerOrgById(record.customerOrgId) : Promise.resolve(null),
           db.getCompanySettings(record.companyId),
         ]);

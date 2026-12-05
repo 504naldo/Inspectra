@@ -1,3 +1,4 @@
+import { ownedPromiseAll } from "../_core/runtimeLifecycle";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, officeProcedure } from "../_core/trpc";
@@ -107,7 +108,7 @@ export const assetLifecycleRouter = router({
       const deviceIds = deviceList.map((d) => d.id);
 
       // Batch fetch deficiencies
-      const [openDefs, allDefs] = await Promise.all([
+      const [openDefs, allDefs] = await ownedPromiseAll([
         db.getOpenDeficienciesByDeviceIds(deviceIds),
         db.getAllDeficienciesByDeviceIds(deviceIds),
       ]);
@@ -132,7 +133,7 @@ export const assetLifecycleRouter = router({
       const companyId = ctx.user.companyId!;
       const device = await assertDeviceCompany(input.deviceId, companyId);
 
-      const [inspectionHistory, deficiencyHistory, lifecycleEvents, site] = await Promise.all([
+      const [inspectionHistory, deficiencyHistory, lifecycleEvents, site] = await ownedPromiseAll([
         db.getInspectionResultsByDevice(input.deviceId),
         db.getDeficienciesByDevice(input.deviceId),
         db.getLifecycleEventsByDevice(input.deviceId),
@@ -312,7 +313,7 @@ export const assetLifecycleRouter = router({
       const siteDevices = await db.getDevicesBySite(input.siteId);
       const deviceIds = siteDevices.map((d) => d.id);
 
-      const [openDefs, allDefs] = await Promise.all([
+      const [openDefs, allDefs] = await ownedPromiseAll([
         db.getOpenDeficienciesByDeviceIds(deviceIds),
         db.getAllDeficienciesByDeviceIds(deviceIds),
       ]);

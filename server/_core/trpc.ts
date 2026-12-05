@@ -4,6 +4,7 @@ import superjson from "superjson";
 import type { TrpcContext } from "./context";
 import { ENV } from "./env";
 import { runWithActor } from "./actorContext";
+import { trackRuntimeWork } from "./runtimeLifecycle";
 
 const GENERIC_SERVER_ERROR_MESSAGE = "Something went wrong. Please try again.";
 
@@ -55,7 +56,8 @@ const t = initTRPC.context<TrpcContext>().create({
 });
 
 export const router = t.router;
-export const publicProcedure = t.procedure;
+const ownedProcedure = t.procedure.use(({ next }) => trackRuntimeWork(() => next()));
+export const publicProcedure = ownedProcedure;
 
 /**
  * Binds the caller's role + companyId to the async-local actor context for the
@@ -72,7 +74,7 @@ const actorScope = t.middleware(async ({ ctx, next }) => {
   );
 });
 
-const authed = t.procedure.use(actorScope);
+const authed = ownedProcedure.use(actorScope);
 
 const requireUser = t.middleware(async opts => {
   const { ctx, next } = opts;

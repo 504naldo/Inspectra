@@ -1,3 +1,4 @@
+import { ownedPromiseAll } from "../_core/runtimeLifecycle";
 import { z } from "zod";
 import { callerIsPlatformOperator } from "../_core/actorContext";
 import { TRPCError } from "@trpc/server";
@@ -93,7 +94,7 @@ export const inspectionTemplateRouter = router({
         .limit(1);
       if (!template) throw new TRPCError({ code: "NOT_FOUND" });
 
-      const [sections, items, assignments] = await Promise.all([
+      const [sections, items, assignments] = await ownedPromiseAll([
         db.select().from(inspectionTemplateSections)
           .where(eq(inspectionTemplateSections.templateId, input.id))
           .orderBy(asc(inspectionTemplateSections.sortOrder)),
@@ -168,7 +169,7 @@ export const inspectionTemplateRouter = router({
         .limit(1);
       if (!template) throw new TRPCError({ code: "NOT_FOUND" });
 
-      const [sections, items] = await Promise.all([
+      const [sections, items] = await ownedPromiseAll([
         db.select().from(inspectionTemplateSections).where(eq(inspectionTemplateSections.templateId, input.id)).orderBy(asc(inspectionTemplateSections.sortOrder)),
         db.select().from(inspectionTemplateItems).where(eq(inspectionTemplateItems.templateId, input.id)).orderBy(asc(inspectionTemplateItems.sortOrder)),
       ]);
@@ -290,7 +291,7 @@ export const inspectionTemplateRouter = router({
     .mutation(async ({ ctx, input }) => {
       const ownerTemplate = await assertTemplateOwner(input.templateId, ctx.user.companyId!);
       const db = (await getDb())!;
-      await Promise.all(
+      await ownedPromiseAll(
         input.orderedIds.map((id, idx) =>
           db.update(inspectionTemplateSections)
             .set({ sortOrder: idx })
@@ -393,7 +394,7 @@ export const inspectionTemplateRouter = router({
     .mutation(async ({ ctx, input }) => {
       await assertSectionOwner(input.sectionId, ctx.user.companyId!);
       const db = (await getDb())!;
-      await Promise.all(
+      await ownedPromiseAll(
         input.orderedIds.map((id, idx) =>
           db.update(inspectionTemplateItems)
             .set({ sortOrder: idx })
@@ -500,7 +501,7 @@ export const inspectionTemplateRouter = router({
     .query(async ({ ctx, input }) => {
       const db = (await getDb())!;
 
-      const [[template], [job]] = await Promise.all([
+      const [[template], [job]] = await ownedPromiseAll([
         db.select().from(inspectionTemplates)
           .where(and(eq(inspectionTemplates.id, input.templateId), eq(inspectionTemplates.companyId, ctx.user.companyId!)))
           .limit(1),
@@ -510,7 +511,7 @@ export const inspectionTemplateRouter = router({
       if (!template) throw new TRPCError({ code: "NOT_FOUND" });
       if (!job || job.companyId !== ctx.user.companyId && !callerIsPlatformOperator()) throw new TRPCError({ code: "FORBIDDEN" });
 
-      const [sections, items, responses] = await Promise.all([
+      const [sections, items, responses] = await ownedPromiseAll([
         db.select().from(inspectionTemplateSections)
           .where(eq(inspectionTemplateSections.templateId, input.templateId))
           .orderBy(asc(inspectionTemplateSections.sortOrder)),
@@ -612,7 +613,7 @@ export const inspectionTemplateRouter = router({
       const activeIds = activeTemplates.map((t) => t.id).filter((id) => matchingIds.has(id));
       if (activeIds.length === 0) return { templateCount: 0, totalRequired: 0, answered: 0 };
 
-      const [allItems, responses] = await Promise.all([
+      const [allItems, responses] = await ownedPromiseAll([
         db.select({ id: inspectionTemplateItems.id })
           .from(inspectionTemplateItems)
           .where(and(inArray(inspectionTemplateItems.templateId, activeIds), eq(inspectionTemplateItems.isRequired, 1))),
@@ -680,7 +681,7 @@ export const inspectionTemplateRouter = router({
       const templateIds = Array.from(new Set(responses.map((r) => r.templateId)));
 
       // Fetch all needed data in parallel
-      const [allTemplates, allSections, allItems, allUsers, allDeficiencies] = await Promise.all([
+      const [allTemplates, allSections, allItems, allUsers, allDeficiencies] = await ownedPromiseAll([
         db.select().from(inspectionTemplates)
           .where(eq(inspectionTemplates.companyId, ctx.user.companyId!)),
         db.select().from(inspectionTemplateSections)

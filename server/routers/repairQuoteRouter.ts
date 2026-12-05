@@ -1,3 +1,4 @@
+import { trackRuntimeWork, ownedPromiseAll } from "../_core/runtimeLifecycle";
 /**
  * repairQuoteRouter.ts
  *
@@ -182,7 +183,7 @@ export const repairQuoteRouter = router({
       validDays: z.number().int().min(1).max(365).default(30),
     }))
     .mutation(async ({ ctx, input }) => {
-      const [job, settings] = await Promise.all([
+      const [job, settings] = await ownedPromiseAll([
         db.getJobById(input.jobId),
         db.getCompanySettings(ctx.user.companyId!),
       ]);
@@ -221,7 +222,7 @@ export const repairQuoteRouter = router({
 
       // Pre-populate items from deficiencies if provided
       if (input.deficiencyIds?.length) {
-        const defs = await Promise.all(input.deficiencyIds.map(id => db.getDeficiencyById(id)));
+        const defs = await ownedPromiseAll(input.deficiencyIds.map(id => db.getDeficiencyById(id)));
         const valid = defs.filter((d): d is NonNullable<typeof d> => !!d && d.jobId === input.jobId);
         for (let i = 0; i < valid.length; i++) {
           const d = valid[i];
@@ -263,7 +264,7 @@ export const repairQuoteRouter = router({
     .query(async ({ ctx, input }) => {
       const quote = await getQuoteForCompany(input.id, ctx.user.companyId!);
 
-      const [items, job, site, customer, company] = await Promise.all([
+      const [items, job, site, customer, company] = await ownedPromiseAll([
         db.getRepairQuoteItemsByQuote(input.id),
         db.getJobById(quote.jobId),
         db.getSiteById(quote.siteId),
@@ -487,7 +488,7 @@ export const repairQuoteRouter = router({
     .mutation(async ({ ctx, input }) => {
       const quote = await getQuoteForCompany(input.id, ctx.user.companyId!);
 
-      const [items, job, site, customer, company] = await Promise.all([
+      const [items, job, site, customer, company] = await ownedPromiseAll([
         db.getRepairQuoteItemsByQuote(input.id),
         db.getJobById(quote.jobId),
         db.getSiteById(quote.siteId),
@@ -555,7 +556,7 @@ export const repairQuoteRouter = router({
       const q = quote as any;
       if (!q.finalizedAt) throw new TRPCError({ code: "BAD_REQUEST", message: "Finalize the quote before sending.", });
 
-      const [items, job, site, customer, company] = await Promise.all([
+      const [items, job, site, customer, company] = await ownedPromiseAll([
         db.getRepairQuoteItemsByQuote(input.id),
         db.getJobById(quote.jobId),
         db.getSiteById(quote.siteId),
@@ -737,7 +738,7 @@ export const repairQuoteRouter = router({
       const quote = await getQuoteForCompany(input.id, ctx.user.companyId!);
 
       const items = await db.getRepairQuoteItemsByQuote(input.id);
-      await Promise.all(items.map(item =>
+      await ownedPromiseAll(items.map(item =>
         db.updateRepairQuoteItem(item.id, { approvalStatus: "approved", } as any)
       ));
       await _recalcQuoteApprovalStatus(input.id);
@@ -753,7 +754,7 @@ export const repairQuoteRouter = router({
       const quote = await getQuoteForCompany(input.id, ctx.user.companyId!);
 
       const items = await db.getRepairQuoteItemsByQuote(input.id);
-      await Promise.all(items.map(item =>
+      await ownedPromiseAll(items.map(item =>
         db.updateRepairQuoteItem(item.id, { approvalStatus: "declined", } as any)
       ));
       await db.updateQuote(input.id, { status: "declined", declinedAt: new Date(), } as any);
@@ -794,7 +795,7 @@ export const repairQuoteRouter = router({
       const toApprove = input.itemIds.filter(id => validIds.has(id));
       if (!toApprove.length) throw new TRPCError({ code: "BAD_REQUEST", message: "No valid items to approve.", });
 
-      await Promise.all(toApprove.map(id =>
+      await ownedPromiseAll(toApprove.map(id =>
         db.updateRepairQuoteItem(id, { approvalStatus: "approved" } as any)
       ));
       const newStatus = await _recalcQuoteApprovalStatus(input.id);
@@ -817,7 +818,7 @@ export const repairQuoteRouter = router({
       const toDecline = input.itemIds.filter(id => validIds.has(id));
       if (!toDecline.length) throw new TRPCError({ code: "BAD_REQUEST", message: "No valid items to decline.", });
 
-      await Promise.all(toDecline.map(id =>
+      await ownedPromiseAll(toDecline.map(id =>
         db.updateRepairQuoteItem(id, { approvalStatus: "declined" } as any)
       ));
       const newStatus = await _recalcQuoteApprovalStatus(input.id);
@@ -986,6 +987,7 @@ async function _recalcQuoteTotals(quoteId: number) {
 }
 
 async function _createApprovedWorkFromQuote(quoteId: number, approvalSource: "email" | "internal"): Promise<void> {
+  return trackRuntimeWork(async () => {
   const existing = await db.getApprovedWorkByQuote(quoteId);
   if (existing) return;
   const quote = await db.getQuoteById(quoteId);
@@ -1002,6 +1004,7 @@ async function _createApprovedWorkFromQuote(quoteId: number, approvalSource: "em
     approvedAt: new Date(),
     approvedAmount: String(quote.total),
     approvedScope: (quote as any).quoteNumber ? `Quote ${(quote as any).quoteNumber}` : `Quote #${quoteId}`,
+  });
   });
 }
 
@@ -1020,7 +1023,7 @@ export async function _createWorkOrderFromQuote(quoteId: number, companyId: numb
     });
     // Mark deficiencies as quoted
     const defIds = items.map(i => i.deficiencyId).filter((id): id is number => id !== null);
-    await Promise.all(defIds.map(id => db.updateDeficiency(id, { status: "quoted", workOrderId: existing.id })));
+    await ownedPromiseAll(defIds.map(id => db.updateDeficiency(id, { status: "quoted", workOrderId: existing.id })));
     return { workOrderId: existing.id };
   }
 
@@ -1045,7 +1048,7 @@ export async function _createWorkOrderFromQuote(quoteId: number, companyId: numb
   });
 
   const defIds = items.map(i => i.deficiencyId).filter((id): id is number => id !== null);
-  await Promise.all(defIds.map(id => db.updateDeficiency(id, { status: "quoted", workOrderId: wo.id })));
+  await ownedPromiseAll(defIds.map(id => db.updateDeficiency(id, { status: "quoted", workOrderId: wo.id })));
 
   return { workOrderId: wo.id };
 }

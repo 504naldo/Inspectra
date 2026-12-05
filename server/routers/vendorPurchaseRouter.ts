@@ -1,3 +1,4 @@
+import { ownedPromiseAll } from "../_core/runtimeLifecycle";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, officeProcedure } from "../_core/trpc";
@@ -139,7 +140,7 @@ export const vendorPurchaseRouter = router({
     .input(z.object({ id: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
       const po = await requirePO(input.id, ctx.user.companyId!);
-      const [items, vendor] = await Promise.all([
+      const [items, vendor] = await ownedPromiseAll([
         db.getPurchaseOrderItemsByPO(input.id),
         po.vendorId ? db.getVendorById(po.vendorId) : Promise.resolve(null),
       ]);

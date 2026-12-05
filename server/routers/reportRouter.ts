@@ -1,3 +1,4 @@
+import { trackRuntimeWork, ownedPromiseAll } from "../_core/runtimeLifecycle";
 import { resolveDocumentUrl } from "../documentUrl";
 import { assertJobAccess } from "../tenantGuards";
 import { requireCompanyPermission } from "../permissions";
@@ -46,7 +47,7 @@ async function fetchTemplateReportData(jobId: number, companyId: number) {
 
   const templateIds = Array.from(new Set(responses.map(r => r.templateId)));
 
-  const [allTemplates, allSections, allItems, allDeficiencies] = await Promise.all([
+  const [allTemplates, allSections, allItems, allDeficiencies] = await ownedPromiseAll([
     drizzle.select().from(inspectionTemplates)
       .where(eq(inspectionTemplates.companyId, companyId)),
     drizzle.select().from(inspectionTemplateSections)
@@ -129,7 +130,7 @@ async function fetchTemplateReportData(jobId: number, companyId: number) {
 const reportRouter = router({
   listByCompany: officeProcedure.input(z.object({ companyId: z.number() })).query(async ({ input, ctx }) => {
     if (input.companyId !== ctx.user.companyId) throw new TRPCError({ code: "FORBIDDEN" });
-    return Promise.all(
+    return ownedPromiseAll(
         (await db.getReportsByCompany(input.companyId)).map(async report => ({
           ...report,
           fileUrl: await resolveDocumentUrl(report),
@@ -137,7 +138,7 @@ const reportRouter = router({
   }),
 
   listByJob: protectedProcedure.input(z.object({ jobId: z.number() })).query(async ({ input, ctx }) => { await assertJobAccess(input.jobId,ctx.user);
-    const reports = await Promise.all(
+    const reports = await ownedPromiseAll(
         ( await db.getReportsByJob(input.jobId)).map(async report => ({
           ...report,
           fileUrl: await resolveDocumentUrl(report),
@@ -153,7 +154,7 @@ const reportRouter = router({
     } else {
       await assertCustomerOrgCompany(input.customerOrgId, ctx.user.companyId!);
     }
-    const reports = await Promise.all(
+    const reports = await ownedPromiseAll(
         (await db.getReportsByCustomerOrg(input.customerOrgId)).map(
           async report => ({
             ...report,
@@ -264,7 +265,7 @@ const reportRouter = router({
 
       const approverName = ctx.user.name;
       const approverEmail = ctx.user.email;
-      void (async () => {
+      void trackRuntimeWork(async () => {
         try {
           const job = parentJob;
           const site = job ? await db.getSiteById(job.siteId) : undefined;
@@ -282,7 +283,7 @@ const reportRouter = router({
             err
           );
         }
-      })();
+      });
 
       return { success: true };
     }),
@@ -323,7 +324,7 @@ const reportRouter = router({
 
       // Validate deficiency locations before generating Deficiency report
       // Fetch device locations for deficiencies
-      const deficienciesWithLocations = await Promise.all(
+      const deficienciesWithLocations = await ownedPromiseAll(
         deficiencies.map(async d => {
           let location: string | null = null;
           if (d.deviceId) {
@@ -390,7 +391,7 @@ const reportRouter = router({
       );
 
       // Get technician details + template checklist responses + company settings (parallel)
-      const [technician, rawTemplateData, companySettings] = await Promise.all([
+      const [technician, rawTemplateData, companySettings] = await ownedPromiseAll([
         db.getUserById(job.assignedTechnicianId || ctx.user.id),
         fetchTemplateReportData(input.jobId, job.companyId),
         db.getCompanySettings(job.companyId),
@@ -439,7 +440,7 @@ const reportRouter = router({
           pstRate: companySettings.pstRate,
           summary: input.summary,
           deviceSummaries,
-          deficiencies: await Promise.all(
+          deficiencies: await ownedPromiseAll(
             deficiencies.map(async d => {
               // Get device info if deviceId exists
               let deviceType: string | undefined = undefined;
@@ -477,7 +478,7 @@ const reportRouter = router({
                   // Re-sign each photo from its durable fileKey at generation time —
                   // the stored fileUrl is a presigned URL that expires (7 days), so a
                   // report regenerated later would otherwise drop every photo.
-                  const resolved = await Promise.all(
+                  const resolved = await ownedPromiseAll(
                     mediaRows.map(row =>
                       resolveAttachmentImageForPdf(row, {
                         reportRef: `job ${job.jobNumber} def#${d.id}`,
@@ -770,7 +771,7 @@ const reportRouter = router({
         }));
 
       // Build deficiencies summary
-      const deficienciesSummary = await Promise.all(
+      const deficienciesSummary = await ownedPromiseAll(
         deficiencies.map(async d => {
           let deviceType: string | undefined = undefined;
           let location: string | undefined = undefined;

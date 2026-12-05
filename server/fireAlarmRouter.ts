@@ -1,3 +1,4 @@
+import { ownedPromiseAll } from "./_core/runtimeLifecycle";
 import { router, protectedProcedure, technicianProcedure } from "./_core/trpc";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
@@ -154,7 +155,7 @@ export const fireAlarmRouter = router({
       const database = await getDb();
       if (!database) return [];
 
-      const [templates, jobResults] = await Promise.all([
+      const [templates, jobResults] = await ownedPromiseAll([
         database
           .select()
           .from(fireAlarmChecklistTemplates)

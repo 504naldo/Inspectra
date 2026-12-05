@@ -1,3 +1,4 @@
+import { ownedPromiseAll } from "../_core/runtimeLifecycle";
 /**
  * customerRecordsRouter.ts
  *
@@ -121,7 +122,7 @@ export const customerRecordsRouter = router({
       const q = input.query.toLowerCase();
 
       // Parallel: DB queries + Drive search
-      const [customers, sites, jobs, driveResult] = await Promise.all([
+      const [customers, sites, jobs, driveResult] = await ownedPromiseAll([
         db.getCustomerOrgsByCompany(companyId),
         db.getSitesByCompany(companyId),
         db.searchJobs(companyId, input.query),

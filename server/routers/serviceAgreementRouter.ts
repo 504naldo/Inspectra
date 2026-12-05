@@ -1,3 +1,4 @@
+import { trackRuntimeWork, ownedPromiseAll } from "../_core/runtimeLifecycle";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, officeProcedure, customerProcedure } from "../_core/trpc";
@@ -29,6 +30,7 @@ async function _autoRecalcStatus(
   companyId: number,
   agreements: Awaited<ReturnType<typeof db.getServiceAgreementsByCompany>>,
 ) {
+  return trackRuntimeWork(async () => {
   const now = new Date();
   const soonMs = 60 * 24 * 60 * 60 * 1000;
   for (const a of agreements) {
@@ -42,12 +44,14 @@ async function _autoRecalcStatus(
       (a as any).status = "expiring_soon";
     }
   }
+  });
 }
 
 async function _fireExpiryNotifications(
   companyId: number,
   agreements: Awaited<ReturnType<typeof db.getServiceAgreementsByCompany>>,
 ) {
+  return trackRuntimeWork(async () => {
   const now = new Date();
   for (const a of agreements) {
     if (!a.endDate) continue;
@@ -97,6 +101,7 @@ async function _fireExpiryNotifications(
       }
     }
   }
+  });
 }
 
 export const serviceAgreementRouter = router({
@@ -104,10 +109,10 @@ export const serviceAgreementRouter = router({
     const orgId = ctx.user.customerOrgId;
     if (!orgId) return [];
     const agreements = await db.getServiceAgreementsByCustomerOrg(orgId);
-    const sites = await Promise.all(agreements.map((a) => db.getAgreementSitesByAgreement(a.id)));
+    const sites = await ownedPromiseAll(agreements.map((a) => db.getAgreementSitesByAgreement(a.id)));
     const allSiteIds = Array.from(new Set(sites.flat().map((s) => s.siteId)));
     const siteData = allSiteIds.length
-      ? await Promise.all(allSiteIds.map((id) => db.getSiteById(id)))
+      ? await ownedPromiseAll(allSiteIds.map((id) => db.getSiteById(id)))
       : [];
     const siteMap = new Map(siteData.filter(Boolean).map((s) => [s!.id, s!]));
 
@@ -149,7 +154,7 @@ export const serviceAgreementRouter = router({
       const customerMap = new Map(customers.map((c: any) => [c.id, c.name]));
 
       // Count covered sites per agreement
-      const allSites = await Promise.all(
+      const allSites = await ownedPromiseAll(
         rows.map((a) => db.getAgreementSitesByAgreement(a.id)),
       );
       const siteCounts = new Map(rows.map((a, i) => [a.id, allSites[i].length]));
@@ -167,7 +172,7 @@ export const serviceAgreementRouter = router({
       const companyId = ctx.user.companyId!;
       const agreement = await assertServiceAgreementCompany(input.id, companyId);
 
-      const [customers, rawSites] = await Promise.all([
+      const [customers, rawSites] = await ownedPromiseAll([
         db.getCustomerOrgsByCompany(companyId),
         db.getAgreementSitesByAgreement(input.id),
       ]);

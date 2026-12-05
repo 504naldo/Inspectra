@@ -1,3 +1,4 @@
+import { trackHttpHandler } from "./runtimeLifecycle";
 import { COOKIE_NAME, OAUTH_STATE_COOKIE_NAME, ONE_YEAR_MS, } from "@shared/const";
 import type { Express, Request, Response } from "express";
 import * as db from "../db";
@@ -132,7 +133,7 @@ function resolveRoleFromEmail(email: string): { role: 'admin' | 'office' | 'tech
 }
 
 export function registerOAuthRoutes(app: Express) {
-  app.get("/api/oauth/callback", async (req: Request, res: Response) => {
+  app.get("/api/oauth/callback", trackHttpHandler(async (req: Request, res: Response) => {
     if (!ENV.isProduction) {
       console.log('[OAuth] Callback received');
       console.log('[OAuth] Full URL:', req.originalUrl);
@@ -344,5 +345,5 @@ export function registerOAuthRoutes(app: Express) {
         : message;
       res.status(500).json({ error: "OAuth callback failed", hint });
     }
-  });
+  }));
 }

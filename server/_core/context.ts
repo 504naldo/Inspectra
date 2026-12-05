@@ -1,3 +1,4 @@
+import { trackRuntimeWork } from "./runtimeLifecycle";
 import type { CreateExpressContextOptions } from "@trpc/server/adapters/express";
 import type { User } from "../../drizzle/schema";
 import { sdk } from "./sdk";
@@ -16,6 +17,7 @@ export type TrpcContext = {
 export async function createContext(
   opts: CreateExpressContextOptions
 ): Promise<TrpcContext> {
+  return trackRuntimeWork(async () => {
   let user: User | null = null;
 
   try {
@@ -40,4 +42,5 @@ export async function createContext(
     ipAddress,
     userAgent,
   };
+  });
 }

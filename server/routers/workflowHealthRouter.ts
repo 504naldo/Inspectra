@@ -1,3 +1,4 @@
+import { ownedPromiseAll } from "../_core/runtimeLifecycle";
 import { router, officeProcedure } from "../_core/trpc";
 import { eq, and, inArray, lt, or, isNotNull, isNull, ne } from "drizzle-orm";
 import {
@@ -114,7 +115,7 @@ export const workflowHealthRouter = router({
       const siteIds = Array.from(new Set(staleReportRows.map((r) => jobMap.get(r.jobId)?.siteId).filter(Boolean) as number[]));
       const orgIds  = Array.from(new Set(staleReportRows.map((r) => jobMap.get(r.jobId)?.customerOrgId).filter(Boolean) as number[]));
 
-      const [siteRows, orgRows] = await Promise.all([
+      const [siteRows, orgRows] = await ownedPromiseAll([
         siteIds.length ? rawDb.select({ id: sites.id, name: sites.name }).from(sites).where(inArray(sites.id, siteIds)) : [],
         orgIds.length  ? rawDb.select({ id: customerOrgs.id, name: customerOrgs.name }).from(customerOrgs).where(inArray(customerOrgs.id, orgIds)) : [],
       ]);
@@ -187,7 +188,7 @@ export const workflowHealthRouter = router({
     if (staleQuoteRows.length > 0) {
       const qSiteIds = Array.from(new Set(staleQuoteRows.map((q) => q.siteId).filter(Boolean) as number[]));
       const qOrgIds  = Array.from(new Set(staleQuoteRows.map((q) => q.customerOrgId).filter(Boolean) as number[]));
-      const [qSiteRows, qOrgRows] = await Promise.all([
+      const [qSiteRows, qOrgRows] = await ownedPromiseAll([
         qSiteIds.length ? rawDb.select({ id: sites.id, name: sites.name }).from(sites).where(inArray(sites.id, qSiteIds)) : [],
         qOrgIds.length  ? rawDb.select({ id: customerOrgs.id, name: customerOrgs.name }).from(customerOrgs).where(inArray(customerOrgs.id, qOrgIds)) : [],
       ]);
@@ -257,7 +258,7 @@ export const workflowHealthRouter = router({
     if (staleApprovedRows.length > 0) {
       const awSiteIds = Array.from(new Set(staleApprovedRows.map((a) => a.siteId).filter(Boolean) as number[]));
       const awOrgIds  = Array.from(new Set(staleApprovedRows.map((a) => a.customerOrgId).filter(Boolean) as number[]));
-      const [awSiteRows, awOrgRows] = await Promise.all([
+      const [awSiteRows, awOrgRows] = await ownedPromiseAll([
         awSiteIds.length ? rawDb.select({ id: sites.id, name: sites.name }).from(sites).where(inArray(sites.id, awSiteIds)) : [],
         awOrgIds.length  ? rawDb.select({ id: customerOrgs.id, name: customerOrgs.name }).from(customerOrgs).where(inArray(customerOrgs.id, awOrgIds)) : [],
       ]);
@@ -334,7 +335,7 @@ export const workflowHealthRouter = router({
     if (staleWorkOrderRows.length > 0) {
       const woSiteIds = Array.from(new Set(staleWorkOrderRows.map((w) => w.siteId).filter(Boolean) as number[]));
       const woOrgIds  = Array.from(new Set(staleWorkOrderRows.map((w) => w.customerOrgId).filter(Boolean) as number[]));
-      const [woSiteRows, woOrgRows] = await Promise.all([
+      const [woSiteRows, woOrgRows] = await ownedPromiseAll([
         woSiteIds.length ? rawDb.select({ id: sites.id, name: sites.name }).from(sites).where(inArray(sites.id, woSiteIds)) : [],
         woOrgIds.length  ? rawDb.select({ id: customerOrgs.id, name: customerOrgs.name }).from(customerOrgs).where(inArray(customerOrgs.id, woOrgIds)) : [],
       ]);
@@ -409,7 +410,7 @@ export const workflowHealthRouter = router({
     if (staleInvoiceRows.length > 0) {
       const invSiteIds = Array.from(new Set(staleInvoiceRows.map((i) => i.siteId).filter(Boolean) as number[]));
       const invOrgIds  = Array.from(new Set(staleInvoiceRows.map((i) => i.customerOrgId).filter(Boolean) as number[]));
-      const [invSiteRows, invOrgRows] = await Promise.all([
+      const [invSiteRows, invOrgRows] = await ownedPromiseAll([
         invSiteIds.length ? rawDb.select({ id: sites.id, name: sites.name }).from(sites).where(inArray(sites.id, invSiteIds)) : [],
         invOrgIds.length  ? rawDb.select({ id: customerOrgs.id, name: customerOrgs.name }).from(customerOrgs).where(inArray(customerOrgs.id, invOrgIds)) : [],
       ]);
@@ -546,7 +547,7 @@ export const workflowHealthRouter = router({
     if (stalePartsRows.length > 0) {
       const prSiteIds = Array.from(new Set(stalePartsRows.map((p) => p.siteId).filter(Boolean) as number[]));
       const prOrgIds  = Array.from(new Set(stalePartsRows.map((p) => p.customerOrgId).filter(Boolean) as number[]));
-      const [prSiteRows, prOrgRows] = await Promise.all([
+      const [prSiteRows, prOrgRows] = await ownedPromiseAll([
         prSiteIds.length ? rawDb.select({ id: sites.id, name: sites.name }).from(sites).where(inArray(sites.id, prSiteIds)) : [],
         prOrgIds.length  ? rawDb.select({ id: customerOrgs.id, name: customerOrgs.name }).from(customerOrgs).where(inArray(customerOrgs.id, prOrgIds)) : [],
       ]);

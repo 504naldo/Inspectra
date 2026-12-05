@@ -1,3 +1,4 @@
+import { trackRuntimeWork, ownedPromiseAll } from "./_core/runtimeLifecycle";
 import { exactInvoiceCents, exactInvoiceMoney, verifiedInvoiceTax, QUOTE_ITEM_INVOICE_EVENT, requireConfirmedTaxReceipt, type TaxLine } from "./confirmedInvoiceTax";
 import { eq, and, desc, asc, sql, inArray, like, or, isNull, isNotNull, lt, lte, ne, gt, } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
@@ -1244,7 +1245,7 @@ export async function createBulkAttachments(dataList: InsertAttachment[]) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   if (dataList.length === 0) return [];
-  const resolvedList = await Promise.all(dataList.map(resolveAttachmentCompanyId));
+  const resolvedList = await ownedPromiseAll(dataList.map(resolveAttachmentCompanyId));
   const result = await db.insert(attachments).values(resolvedList);
   return resolvedList.map((data, index) => ({ id: Number(result[0].insertId) + index, ...data, }));
 }
@@ -2216,7 +2217,7 @@ export async function deleteJobCascade(jobId: number): Promise<void> {
 
   // Financial/billing records must never silently disappear with a job delete.
   // Block the delete and let the caller decide (e.g. cancel/void those records first).
-  const [existingQuotes, existingInvoices, existingApprovedWork] = await Promise.all([
+  const [existingQuotes, existingInvoices, existingApprovedWork] = await ownedPromiseAll([
     db.select({ id: quotes.id }).from(quotes).where(eq(quotes.jobId, jobId)).limit(1),
     db.select({ id: invoices.id }).from(invoices).where(eq(invoices.jobId, jobId)).limit(1),
     db.select({ id: approvedWork.id }).from(approvedWork).where(eq(approvedWork.jobId, jobId)).limit(1),
@@ -2886,9 +2887,11 @@ export async function dismissNotification(id: number, companyId: number, userId?
 }
 
 export async function createNotification(data: InsertNotification): Promise<void> {
+  return trackRuntimeWork(async () => {
   const db = await getDb();
   if (!db) return;
   await db.insert(notifications).values(data);
+  });
 }
 
 export async function hasUndismissedNotification(companyId: number, dedupeKey: string): Promise<boolean> {
@@ -2960,9 +2963,11 @@ export async function updateServiceAgreement(
   id: number,
   data: Partial<InsertServiceAgreement>
 ): Promise<void> {
+  return trackRuntimeWork(async () => {
   const db = await getDb();
   if (!db) return;
   await db.update(serviceAgreements).set(data).where(eq(serviceAgreements.id, id));
+  });
 }
 
 export async function getAgreementSitesByAgreement(agreementId: number): Promise<AgreementSite[]> {
