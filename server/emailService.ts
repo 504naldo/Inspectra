@@ -1,3 +1,4 @@
+import { trackRuntimeWork } from "./_core/runtimeLifecycle";
 /**
  * emailService.ts
  * Transactional email functions for Inspectra.
@@ -56,6 +57,7 @@ export interface ReportEmailOptions {
 }
 
 export async function sendReportEmail(opts: ReportEmailOptions): Promise<void> {
+  return trackRuntimeWork(async () => {
   if (!ENV.emailAutomationEnabled) return;
   if (process.env.REPORT_NOTIFICATIONS !== "true") return;
 
@@ -78,6 +80,7 @@ export async function sendReportEmail(opts: ReportEmailOptions): Promise<void> {
   } catch (err) {
     console.error("[emailService] Failed to send report notification:", err);
   }
+  });
 }
 
 // ─── Customer-facing emails ───────────────────────────────────────────────────
@@ -87,6 +90,7 @@ export async function sendPortalInvite(opts: {
   name: string;
   portalUrl: string;
 }): Promise<void> {
+  return trackRuntimeWork(async () => {
   const { email, name, portalUrl } = opts;
   const subject = "You've been invited to the Inspectra Customer Portal";
   const text = [
@@ -108,6 +112,7 @@ export async function sendPortalInvite(opts: {
   } catch (err) {
     console.error("[emailService] Failed to send portal invite:", err);
   }
+  });
 }
 
 export async function sendReportReadyEmail(opts: {
@@ -118,6 +123,7 @@ export async function sendReportReadyEmail(opts: {
   reportType: "annual" | "compliance";
   portalUrl: string;
 }): Promise<void> {
+  return trackRuntimeWork(async () => {
   const { to, customerName, siteName, jobNumber, reportType, portalUrl } = opts;
   const label = reportType === "annual" ? "Annual Inspection" : "Compliance/Deficiency";
   const subject = `${label} Report Ready: ${siteName} (${jobNumber})`;
@@ -140,6 +146,7 @@ export async function sendReportReadyEmail(opts: {
   } catch (err) {
     console.error("[emailService] Failed to send report ready email:", err);
   }
+  });
 }
 
 export async function sendQuoteApprovedNotification(opts: {
@@ -149,6 +156,7 @@ export async function sendQuoteApprovedNotification(opts: {
   approvedByName: string;
   approvedByEmail: string;
 }): Promise<void> {
+  return trackRuntimeWork(async () => {
   if (!ENV.emailAutomationEnabled) return;
   const { quoteNumber, siteName, total, approvedByName, approvedByEmail } = opts;
   const title = `Quote Approved via Portal: ${siteName} (${quoteNumber})`;
@@ -167,6 +175,7 @@ export async function sendQuoteApprovedNotification(opts: {
   } catch (err) {
     console.error("[emailService] Failed to send quote approved notification:", err);
   }
+  });
 }
 
 export async function sendReportApprovedNotification(opts: {
@@ -177,6 +186,7 @@ export async function sendReportApprovedNotification(opts: {
   approvedByName: string;
   approvedByEmail: string;
 }): Promise<void> {
+  return trackRuntimeWork(async () => {
   if (!ENV.emailAutomationEnabled) return;
   const { reportNumber, reportTitle, siteName, jobNumber, approvedByName, approvedByEmail, } = opts;
   const title = `Report Approved by Customer: ${siteName} (${jobNumber})`;
@@ -195,6 +205,7 @@ export async function sendReportApprovedNotification(opts: {
   } catch (err) {
     console.error("[emailService] Failed to send report approved notification:", err);
   }
+  });
 }
 
 export async function sendJobScheduledEmail(opts: {
@@ -205,6 +216,7 @@ export async function sendJobScheduledEmail(opts: {
   scheduledDate: Date;
   portalUrl: string;
 }): Promise<void> {
+  return trackRuntimeWork(async () => {
   const { to, customerName, siteName, jobNumber, scheduledDate, portalUrl } = opts;
   const dateStr = scheduledDate.toLocaleDateString("en-CA", {
     weekday: "long",
@@ -233,4 +245,5 @@ export async function sendJobScheduledEmail(opts: {
   } catch (err) {
     console.error("[emailService] Failed to send job scheduled email:", err);
   }
+  });
 }

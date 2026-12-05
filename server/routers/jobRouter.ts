@@ -1,3 +1,4 @@
+import { trackRuntimeWork, ownedPromiseAll } from "../_core/runtimeLifecycle";
 import {
   toCustomerSafeJob,
   toCustomerSafeSite,
@@ -47,12 +48,14 @@ function jobTypeToWorkType(
 
 /** Fire-and-forget work-order sync — never throws. */
 async function syncWorkOrder(jobId: number, patch: Partial<schema.InsertWorkOrder>) {
+  return trackRuntimeWork(async () => {
   try {
     const wo = await db.getWorkOrderByJob(jobId);
     if (wo) await db.updateWorkOrder(wo.id, patch);
   } catch (err) {
     console.warn(`[WorkOrder] Failed to sync for job ${jobId}:`, err);
   }
+  });
 }
 
 // Job router
@@ -359,9 +362,9 @@ const jobRouter = router({
       const scheduledDateForEmail = input.scheduledDate;
       const customerOrgIdForEmail = input.customerOrgId;
       if (scheduledDateForEmail && customerOrgIdForEmail) {
-        void (async () => {
+        void trackRuntimeWork(async () => {
           try {
-            const [site, customerOrg] = await Promise.all([
+            const [site, customerOrg] = await ownedPromiseAll([
               db.getSiteById(input.siteId),
               db.getCustomerOrgById(customerOrgIdForEmail),
             ]);
@@ -384,7 +387,7 @@ const jobRouter = router({
               err
             );
           }
-        })();
+        });
       }
 
       return newJob;
@@ -1133,7 +1136,7 @@ const jobRouter = router({
 
       // Parallel-fetch all packet data
       const [site, customerOrg, devices, workSiteInfo, currentDeficiencies] =
-        await Promise.all([
+        await ownedPromiseAll([
           db.getSiteById(job.siteId),
           db.getCustomerOrgById(job.customerOrgId),
           db.getDevicesBySite(job.siteId),
@@ -1201,7 +1204,7 @@ const jobRouter = router({
 
       const [templateSections, templateItems] =
         templates.length > 0
-          ? await Promise.all([
+          ? await ownedPromiseAll([
               rawDb
                 .select()
                 .from(schema.inspectionTemplateSections)

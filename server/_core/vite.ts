@@ -1,3 +1,4 @@
+import { trackHttpHandler } from "./runtimeLifecycle";
 import express, { type Express } from "express";
 import fs from "fs";
 import { type Server } from "http";
@@ -21,7 +22,7 @@ export async function setupVite(app: Express, server: Server) {
   });
 
   app.use(vite.middlewares);
-  app.use("*", async (req, res, next) => {
+  app.use("*", trackHttpHandler(async (req, res, next) => {
     const url = req.originalUrl;
 
     try {
@@ -44,7 +45,8 @@ export async function setupVite(app: Express, server: Server) {
       vite.ssrFixStacktrace(e as Error);
       next(e);
     }
-  });
+  }));
+  return vite;
 }
 
 export function serveStatic(app: Express) {

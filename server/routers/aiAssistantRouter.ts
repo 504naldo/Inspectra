@@ -1,3 +1,4 @@
+import { ownedPromiseAll } from "../_core/runtimeLifecycle";
 /**
  * aiAssistantRouter — Internal AI assistant for admin/office users.
  *
@@ -66,7 +67,7 @@ async function buildJobContext(jobId: number, companyId: number): Promise<string
   const job = await db.getJobById(jobId);
   if (!job || job.companyId !== companyId && !callerIsPlatformOperator()) return "(job not found or access denied)";
 
-  const [site, stats, deficiencies, reports] = await Promise.all([
+  const [site, stats, deficiencies, reports] = await ownedPromiseAll([
     db.getSiteById(job.siteId),
     db.getInspectionStats(jobId),
     db.getDeficienciesByJob(jobId),
@@ -94,7 +95,7 @@ async function buildSiteContext(siteId: number, companyId: number): Promise<stri
   const site = await db.getSiteById(siteId);
   if (!site || site.companyId !== companyId && !callerIsPlatformOperator()) return "(site not found or access denied)";
 
-  const [org, wsi] = await Promise.all([
+  const [org, wsi] = await ownedPromiseAll([
     site.customerOrgId ? db.getCustomerOrgById(site.customerOrgId) : Promise.resolve(null),
     db.getWorkSiteInfoBySiteId(siteId),
   ]);
@@ -153,7 +154,7 @@ async function buildRepairQuoteContext(quoteId: number, companyId: number): Prom
   const quote = await db.getQuoteById(quoteId);
   if (!quote || quote.companyId !== companyId && !callerIsPlatformOperator()) return "(quote not found or access denied)";
 
-  const [items, site, customer] = await Promise.all([
+  const [items, site, customer] = await ownedPromiseAll([
     db.getRepairQuoteItemsByQuote(quoteId),
     db.getSiteById(quote.siteId),
     db.getCustomerOrgById(quote.customerOrgId),
@@ -266,7 +267,7 @@ async function buildTechnicianJobContext(jobId: number, companyId: number): Prom
   const job = await db.getJobById(jobId);
   if (!job || job.companyId !== companyId && !callerIsPlatformOperator()) return "(job not found or access denied)";
 
-  const [site, wsi, stats, deficiencies, technicians] = await Promise.all([
+  const [site, wsi, stats, deficiencies, technicians] = await ownedPromiseAll([
     db.getSiteById(job.siteId),
     db.getWorkSiteInfoBySiteId(job.siteId),
     db.getInspectionStats(jobId),
@@ -591,7 +592,7 @@ Respond as JSON: {description, customerExplanation, correctiveAction, severitySu
       }
 
       // 2. Build inspection context package — wsi/technician don't depend on site result
-      const [site, stats, deficiencies, reports, inspectionResults, wsi, technician] = await Promise.all([
+      const [site, stats, deficiencies, reports, inspectionResults, wsi, technician] = await ownedPromiseAll([
         db.getSiteById(job.siteId),
         db.getInspectionStats(input.jobId),
         db.getDeficienciesByJob(input.jobId),
@@ -892,7 +893,7 @@ Respond as JSON: {description, customerExplanation, correctiveAction, severitySu
         );
       }
 
-      await Promise.all(fetches);
+      await ownedPromiseAll(fetches);
 
       const kbSnippets = await db.getRelevantKnowledgeContext(companyId, input.rawTechnicianNotes, {
         mode: "deficiency_help",
@@ -1503,7 +1504,7 @@ Respond as JSON: {description, customerExplanation, correctiveAction, severitySu
       const companyId = ctx.user.companyId!;
       const job = await verifyJobAccessForCopilot(input.jobId, ctx.user.id, ctx.user.role, companyId);
 
-      const [devices, stats, deficiencies] = await Promise.all([
+      const [devices, stats, deficiencies] = await ownedPromiseAll([
         db.getDevicesBySite(job.siteId),
         db.getInspectionStats(input.jobId),
         db.getDeficienciesByJob(input.jobId),

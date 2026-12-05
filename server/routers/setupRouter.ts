@@ -1,3 +1,4 @@
+import { ownedPromiseAll } from "../_core/runtimeLifecycle";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, officeProcedure, adminProcedure } from "../_core/trpc";
@@ -152,7 +153,7 @@ export const setupRouter = router({
       [{ value: importCount }],
       [{ value: kbCount }],
       stepRows,
-    ] = await Promise.all([
+    ] = await ownedPromiseAll([
       db.getCompanyById(companyId),
       db.getCompanySettings(companyId),
       db.getAllUsers(companyId),

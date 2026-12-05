@@ -126,4 +126,18 @@ describe("recurring inspection scheduler", () => {
     expect(saved.jobs).toHaveLength(0);
     expect(saved.notices).toHaveLength(0);
   });
+
+  it("finishes the admitted schedule but starts no next transaction after drain", async () => {
+    let allowed = true;
+    vi.mocked(db.getServiceSchedulesDueSoon).mockResolvedValue([due, { ...due, id: 9 }] as never);
+    vi.mocked(db.createNotification).mockImplementation(async data => {
+      transactionState().notices.push(data);
+      allowed = false;
+    });
+    await runAutoScheduler({ shouldContinue: () => allowed });
+    expect(saved.jobs).toHaveLength(1);
+    expect(saved.tracking).toHaveLength(1);
+    expect(saved.notices).toHaveLength(1);
+    expect(db.lockDueServiceScheduleForScheduler).toHaveBeenCalledTimes(1);
+  });
 });

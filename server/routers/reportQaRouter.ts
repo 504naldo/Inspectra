@@ -1,3 +1,4 @@
+import { ownedPromiseAll } from "../_core/runtimeLifecycle";
 import { resolveDocumentUrl } from "../documentUrl";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
@@ -139,7 +140,7 @@ export const reportQaRouter = router({
           .orderBy(desc(reports.updatedAt))
           .limit(input.limit);
 
-        reportItems = await Promise.all( rows.map(async r =>
+        reportItems = await ownedPromiseAll( rows.map(async r =>
             makeReportItem(
               { ...r, fileUrl: await resolveDocumentUrl(r) }, openDefMap
             )));

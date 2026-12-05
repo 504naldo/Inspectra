@@ -1,3 +1,4 @@
+import { ownedPromiseAll } from "../_core/runtimeLifecycle";
 /**
  * repairLetterRouter.ts
  * tRPC procedures for Repair Letter Tracking admin module.
@@ -51,15 +52,15 @@ export const repairLetterRouter = router({
       }
 
       const siteIds = Array.from(new Set(filtered.map((r) => r.siteId)));
-      const sites = await Promise.all(siteIds.map((id) => db.getSiteById(id)));
+      const sites = await ownedPromiseAll(siteIds.map((id) => db.getSiteById(id)));
       const siteMap = Object.fromEntries(sites.filter(Boolean).map((s) => [s!.id, s!]));
 
       const orgIds = Array.from(new Set(filtered.map((r) => r.customerOrgId)));
-      const orgs = await Promise.all(orgIds.map((id) => db.getCustomerOrgById(id)));
+      const orgs = await ownedPromiseAll(orgIds.map((id) => db.getCustomerOrgById(id)));
       const orgMap = Object.fromEntries(orgs.filter(Boolean).map((o) => [o!.id, o!]));
 
       const jobIds = filtered.map((r) => r.linkedJobId).filter((id): id is number => id !== null);
-      const jobs = await Promise.all(jobIds.map((id) => db.getJobById(id)));
+      const jobs = await ownedPromiseAll(jobIds.map((id) => db.getJobById(id)));
       const jobMap = Object.fromEntries(jobs.filter(Boolean).map((j) => [j!.id, j!]));
 
       return filtered.map((row) => ({

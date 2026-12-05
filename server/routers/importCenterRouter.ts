@@ -1,3 +1,4 @@
+import { ownedPromiseAll } from "../_core/runtimeLifecycle";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, officeProcedure } from "../_core/trpc";
@@ -50,7 +51,7 @@ export const importCenterRouter = router({
    */
   getOverview: officeProcedure.query(async ({ ctx }) => {
     const companyId = ctx.user.companyId!;
-    const [partsCatalog, importLogs] = await Promise.all([
+    const [partsCatalog, importLogs] = await ownedPromiseAll([
       db.getPartsCatalogByCompany(companyId, true),
       db.getImportLogsByCompany(companyId),
     ]);

@@ -31,21 +31,26 @@ function jobTypeFor(frequency: string): "annual" | "semi_annual" | "quarterly" |
  * create a pending job (unassigned) if none already exists for that period.
  * Also creates an in-app notification targeted at office/admin users.
  */
-export async function runAutoScheduler(): Promise<void> {
+export async function runAutoScheduler(options: { shouldContinue?: () => boolean } = {}): Promise<void> {
+  const shouldContinue = options.shouldContinue ?? (() => true);
   try {
+    if (!shouldContinue()) return;
     const allCompanies = await db.getAllCompanies();
     for (const company of allCompanies) {
-      await processCompany(company.id);
+      if (!shouldContinue()) return;
+      await processCompany(company.id, shouldContinue);
     }
   } catch (err) {
     console.error("[scheduler] Auto-scheduler error:", err);
   }
 }
 
-async function processCompany(companyId: number): Promise<void> {
+async function processCompany(companyId: number, shouldContinue: () => boolean): Promise<void> {
   const dueSoon = await db.getServiceSchedulesDueSoon(companyId, LEAD_DAYS);
 
   for (const candidate of dueSoon) {
+    // Finish an admitted transaction, but do not start another during drain.
+    if (!shouldContinue()) return;
     try {
       const database = await db.getDb();
       if (!database) throw new Error("Database not available");
